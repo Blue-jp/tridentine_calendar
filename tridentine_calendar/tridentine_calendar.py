@@ -586,6 +586,8 @@ class LiturgicalCalendarEvent:
                 self.full_name(with_titles=with_titles)
             )
             with_titles = False
+
+        feria_commemoration = ''
         if all([
             self.description_lead is None,
             ranking_feast,
@@ -594,12 +596,22 @@ class LiturgicalCalendarEvent:
             self.feast,
             self.rank and 1 < self.rank < 4,
         ]):
-            if description != '' and description[-1] == '.':
-                description += ' '
-            description += self.translator.format_lent_commemoration(
-                self.full_name(capitalize=False, with_titles=with_titles),
-                utils.feria_name(self.date, self.translator)
-            )
+            feria = utils.feria_name(self.date, self.translator)
+            if (
+                self.lang == 'ja'
+                and self.date == dt.date(2027, 2, 22)
+                and self.name == 'Chair of St. Peter'
+                and self.rank == 2
+            ):
+                # The feast takes precedence. Mention the feria after St. Paul.
+                feria_commemoration = f'今年は{feria}も記念されます。'
+            else:
+                if description.endswith('.'):
+                    description += ' '
+                description += self.translator.format_lent_commemoration(
+                    self.full_name(capitalize=False, with_titles=with_titles),
+                    feria,
+                )
             with_titles = False
         if self.description_lead is None and ranking_feast:
             if len(description) > 0 and description[-1] == '.':
@@ -610,9 +622,10 @@ class LiturgicalCalendarEvent:
             )
 
         if self.description_append:
-            if description:
+            if description and not feria_commemoration:
                 description += '\n'
             description += self.description_append
+        description += feria_commemoration
 
         if description != '':
             description += '\n\n'

@@ -337,7 +337,7 @@ class TestJapaneseLocalizationPhase1(unittest.TestCase):
             self.bare_summaries_for(mf.JubilateSunday.date(2026))
         )
         self.assertIn(
-            '御復活後第五の主日（Cantate Sunday）',
+            '御復活後第四の主日（Cantate Sunday）',
             self.bare_summaries_for(mf.CantateSunday.date(2026))
         )
 
@@ -1835,6 +1835,8 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
 
     def _date_for_row(self, year, row):
         if row.get('match_type') == 'movable_name':
+            if row['english_name'] == 'Cantate Sunday':
+                return mf.CantateSunday.date(year)
             day = 26 if calendar.isleap(year) else 25
             return dt.date(year, 2, day)
         return self._date_for(year, row.get('date') or row['dates_en'])
@@ -1923,7 +1925,7 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
         self.assertEqual(matched_occurrences, 58 * len(self.years))
 
     def test_override_data_is_unique_and_matches_local_sources(self):
-        self.assertEqual(len(self.override_rows), 84)
+        self.assertEqual(len(self.override_rows), 85)
         self.assertEqual(len(self.commemoration_rows), 58)
         self.assertEqual(len(self.proper_mass_rows), 16)
         self.assertEqual(len(self.append_rows), 3)
@@ -1982,6 +1984,12 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     'Seventh Day within the Octave of Christmas',
                     '主の御降誕の八日間内第七日',
                 ),
+                (
+                    'movable_name',
+                    '',
+                    'Cantate Sunday',
+                    '御復活後第五の主日（Cantate Sunday）',
+                ),
             ],
         )
 
@@ -2009,6 +2017,75 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
         self.assertEqual(len(expected_fixed), 15)
         self.assertEqual(len(expected_movable), 1)
         self.assertEqual(actual, expected_fixed | expected_movable)
+
+    def test_cantate_and_fifth_sunday_after_easter(self):
+        self.assertEqual(
+            [row['ja'] for row in self._read_ja_csv('feasts_seasons.csv')
+             if row['en'] == 'Cantate Sunday'],
+            ['Cantate Sunday（御復活後第四の主日）'],
+        )
+        row = next(row for row in self.override_rows
+                   if row['english_name'] == 'Cantate Sunday')
+        for year in self.years:
+            internal = self._internal_event(year, row)
+            self.assertEqual(internal.uid_identity, 'Cantate Sunday')
+            self.assertEqual(internal.uid_aliases, [row['uid_alias']])
+
+        cantate = '御復活後第四の主日（Cantate Sunday）'
+        date = dt.date(2027, 4, 25)
+        self.assertEqual(date, mf.Easter.date(2027) + dt.timedelta(days=28))
+        self.assertEqual(mf.CantateSunday.date(2027), date)
+        for events in [self.plain_events, self.html_events]:
+            with self.subTest(html=events is self.html_events):
+                sunday, mark, rogation = events[date]
+                self.assertEqual(str(sunday['SUMMARY']), ' ' + cantate)
+                self.assertEqual(
+                    str(sunday['DESCRIPTION']).split('\n\n')[0],
+                    cantate + 'は二級の祝日です。典礼色は白です。',
+                )
+                self.assertEqual(str(mark['SUMMARY']), '› 聖マルコ')
+                self.assertEqual(
+                    str(mark['DESCRIPTION']).split('\n\n')[0],
+                    f'今年は{cantate}が聖マルコの祝日に優先します。'
+                    'この祝日は二級の祝日です。',
+                )
+                self.assertEqual(str(rogation['SUMMARY']), ' 大祈願祭')
+                fifth = events[dt.date(2027, 5, 2)][0]
+                self.assertEqual(str(fifth['SUMMARY']), ' 御復活後第五主日')
+                self.assertEqual(
+                    str(fifth['DESCRIPTION']).split('\n\n')[0],
+                    '御復活後第五主日は一級の祝日です。典礼色は白です。',
+                )
+
+    def test_cantate_reuses_old_uids_with_and_without_ordering_space(self):
+        old_calendar = IcsCalendar()
+        old_calendar.add('prodid', '-//Cantate UID reuse test//JA')
+        old_calendar.add('version', '2.0')
+        expected = {}
+        for year, prefix in [(2026, ''), (2027, ' ')]:
+            date = mf.CantateSunday.date(year)
+            expected[date] = f'old-cantate-{year}@example.test'
+            event = IcsEvent()
+            event.add('summary', prefix + '御復活後第五の主日（Cantate Sunday）')
+            event.add('dtstart', date)
+            event.add('uid', expected[date])
+            old_calendar.add_component(event)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            previous = Path(tmp_dir) / 'previous.ics'
+            previous.write_bytes(old_calendar.to_ical())
+            updated = LiturgicalCalendar(
+                [2026, 2027], reuse_uids_from=previous, lang='ja')
+            for html in [False, True]:
+                events = _events_by_date(updated, html_formatting=html)
+                for date, uid in expected.items():
+                    with self.subTest(date=date, html=html):
+                        sunday = events[date][0]
+                        self.assertEqual(
+                            str(sunday['SUMMARY']),
+                            ' 御復活後第四の主日（Cantate Sunday）',
+                        )
+                        self.assertEqual(str(sunday['UID']), uid)
 
     def test_all_16_proper_mass_overrides_apply_in_each_year(self):
         matched_occurrences = 0
@@ -2490,6 +2567,35 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     self.assertNotIn('祝日の祝日', description)
                     self.assertEqual(principal[0].rank, case['rank'])
                     self.assertEqual(principal[0].color, case['color'])
+
+    def test_chair_of_st_peter_commemorates_the_feria_in_2027(self):
+        expected = (
+            '使徒聖ペトロが教座を定めた祝日は二級の祝日です。典礼色は白です。'
+            '聖パウロも同じミサで記念されます。今年は四旬節第二週の月曜日も記念されます。'
+        )
+        for events in [self.plain_events, self.html_events]:
+            with self.subTest(html=events is self.html_events):
+                chair, = events[dt.date(2027, 2, 22)]
+                self.assertEqual(str(chair['SUMMARY']), '使徒聖ペトロが教座を定めた祝日')
+                body, links = str(chair['DESCRIPTION']).split('\n\n', 1)
+                self.assertEqual(body, expected)
+                self.assertTrue(links.startswith('日本語の解説\n'))
+                self.assertLess(links.index('id=022201'), links.index('id=062902'))
+                self.assertLess(links.index('id=062902'), links.index('季節の解説（英語）'))
+
+    def test_chair_of_st_peter_keeps_separate_append_in_other_years(self):
+        years = [2024, 2026, 2029, 2032, 2034]
+        events = _events_by_date(LiturgicalCalendar(years, lang='ja'))
+        for year in years:
+            with self.subTest(year=year):
+                day = events[dt.date(year, 2, 22)]
+                prefix = '› ' if year in [2026, 2032, 2034] else ''
+                self.assertEqual(
+                    str(day[-1]['SUMMARY']),
+                    prefix + '使徒聖ペトロが教座を定めた祝日',
+                )
+                body = str(day[-1]['DESCRIPTION']).split('\n\n')[0]
+                self.assertTrue(body.endswith('\n聖パウロも同じミサで記念されます。'))
 
     def test_apostle_append_text_precedes_links_and_preserves_order(self):
         cases = [
