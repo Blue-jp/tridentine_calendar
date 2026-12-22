@@ -2054,7 +2054,7 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                 self.assertEqual(str(fifth['SUMMARY']), ' 御復活後第五主日')
                 self.assertEqual(
                     str(fifth['DESCRIPTION']).split('\n\n')[0],
-                    '御復活後第五主日は一級の祝日です。典礼色は白です。',
+                    '御復活後第五主日は二級の祝日です。典礼色は白です。',
                 )
 
     def test_cantate_reuses_old_uids_with_and_without_ordering_space(self):

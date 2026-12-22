@@ -291,6 +291,24 @@ class TestLiturgicalYearSundayDates(unittest.TestCase):
             'Last Sunday after Pentecost',
         )
 
+    def test_fifth_sunday_after_easter_rank_and_precedence(self):
+        # Missale Romanum (1962), p. 339, and General Rubrics 11-12, 16.
+        sunday = 'sunday:after-easter:5'
+        cases = [
+            (dt.date(2016, 5, 1), ['St. Joseph the Worker', sunday]),
+            (dt.date(2027, 5, 2), [sunday, 'St. Athanasius']),
+            (dt.date(2042, 5, 11), [sunday, 'SS. Philip & James']),
+        ]
+        for lang in ('ja', 'en', 'fr'):
+            for date, expected in cases:
+                with self.subTest(lang=lang, date=date):
+                    self.assertEqual(date, mf.Easter.date(date.year) + dt.timedelta(35))
+                    events = LiturgicalYear(date.year, lang=lang)[date]
+                    self.assertEqual([e.uid_identity for e in events[:2]], expected)
+                    fifth, = [e for e in events if e.uid_identity == sunday]
+                    self.assertEqual(fifth.rank, 2)
+                    self.assertEqual(fifth.color, 'White')
+
 
 class TestLiturgicalYearIcal(unittest.TestCase):
     def test_to_ical_smoke(self):
