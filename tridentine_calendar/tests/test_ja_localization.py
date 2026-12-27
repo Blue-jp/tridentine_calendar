@@ -2583,8 +2583,54 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                 self.assertLess(links.index('id=022201'), links.index('id=062902'))
                 self.assertLess(links.index('id=062902'), links.index('季節の解説（英語）'))
 
+    def test_february_feasts_commemorate_lenten_ferias(self):
+        chair = '使徒聖ペトロが教座を定めた祝日'
+        peter = (
+            '使徒聖ペトロが教座を定めた祝日は二級の祝日です。典礼色は白です。'
+            '聖パウロも同じミサで記念されます。'
+        )
+        matthias = '聖マティア (使徒)の祝日は二級の祝日です。典礼色は赤です。'
+        cases = [
+            (dt.date(2024, 2, 22), chair, peter + '今年は四旬節第一週の木曜日も記念されます。'),
+            (dt.date(2029, 2, 22), chair, peter + '今年は四旬節第一週の木曜日も記念されます。'),
+            (dt.date(2026, 2, 24), '聖マティア', matthias + '今年は四旬節第一週の火曜日が記念されます。'),
+            (dt.date(2027, 2, 24), '聖マティア', matthias + '今年は四旬節第二週の水曜日が記念されます。'),
+            (dt.date(2032, 2, 25), '聖マティア', matthias + '今年は四旬節第二週の水曜日が記念されます。'),
+            (dt.date(2034, 2, 24), '聖マティア', matthias + '今年は灰の水曜日後の金曜日が記念されます。'),
+            (dt.date(2035, 2, 22), chair, peter + '今年は四旬節第二週の木曜日も記念されます。'),
+            (dt.date(2035, 2, 24), '聖マティア', matthias + '今年は四旬節第二週の土曜日が記念されます。'),
+        ]
+        years = sorted({date.year for date, _, _ in cases})
+        cal = LiturgicalCalendar(years, lang='ja')
+        for html in (False, True):
+            events = _events_by_date(cal, html_formatting=html)
+            for date, name, expected in cases:
+                with self.subTest(date=date, html=html):
+                    event, = events[date]
+                    self.assertEqual(str(event['SUMMARY']), name)
+                    body, links = str(event['DESCRIPTION']).split('\n\n', 1)
+                    self.assertEqual(body, expected)
+                    if name == chair:
+                        first, second = 'id=022201', 'id=062902'
+                    else:
+                        first, second = 'Saint_Matthias', '10066a.htm'
+                    self.assertLess(links.index(first), links.index(second))
+                    self.assertLess(links.index(second), links.index('季節の解説（英語）'))
+
+    def test_st_matthias_outside_lent_in_a_leap_year(self):
+        date = dt.date(2028, 2, 25)
+        self.assertEqual(mf.StMatthias.date(2028), date)
+        for events in (self.plain_events, self.html_events):
+            with self.subTest(html=events is self.html_events):
+                matthias, = events[date]
+                self.assertEqual(str(matthias['SUMMARY']), '聖マティア')
+                self.assertEqual(
+                    str(matthias['DESCRIPTION']).split('\n\n')[0],
+                    '聖マティア (使徒)の祝日は二級の祝日です。典礼色は赤です。',
+                )
+
     def test_chair_of_st_peter_keeps_separate_append_in_other_years(self):
-        years = [2024, 2026, 2029, 2032, 2034]
+        years = [2025, 2026, 2028, 2032, 2034]
         events = _events_by_date(LiturgicalCalendar(years, lang='ja'))
         for year in years:
             with self.subTest(year=year):

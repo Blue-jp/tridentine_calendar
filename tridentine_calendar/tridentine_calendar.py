@@ -599,12 +599,15 @@ class LiturgicalCalendarEvent:
             feria = utils.feria_name(self.date, self.translator)
             if (
                 self.lang == 'ja'
-                and self.date == dt.date(2027, 2, 22)
-                and self.name == 'Chair of St. Peter'
                 and self.rank == 2
+                and self.name in ('Chair of St. Peter', mf.StMatthias.name)
+                and self.date.weekday() != calendar.SUNDAY
+                and self.date > mf.AshWednesday.date(self.date.year)
+                and self.date not in mf.LentenEmbertide.date(self.date.year)
             ):
-                # The feast takes precedence. Mention the feria after St. Paul.
-                feria_commemoration = f'今年は{feria}も記念されます。'
+                # Missale Romanum (1962), pp. 477 and 480. Keep St. Paul first.
+                particle = 'も' if self.description_append else 'が'
+                feria_commemoration = f'今年は{feria}{particle}記念されます。'
             else:
                 if description.endswith('.'):
                     description += ' '
