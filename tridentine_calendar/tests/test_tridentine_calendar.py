@@ -462,6 +462,38 @@ class TestLiturgicalCalendar(unittest.TestCase):
                     self.assertNotIn("St. Peter's Chair", names)
                     self.assertIn('St. Prisca', names)
 
+    def test_st_raymond_and_st_mark_colors(self):
+        # Missale Romanum (1962), General Rubrics 120(e) and 124(b).
+        for lang in ('ja', 'en', 'fr'):
+            calendar = LiturgicalYear(2026, lang=lang)
+            with self.subTest(lang=lang, feast='Raymond'):
+                january = calendar[dt.date(2026, 1, 23)]
+                self.assertEqual(january[0].name, 'St. Raymond of Peñafort')
+                self.assertEqual(january[0].color, 'White')
+                if lang == 'ja':
+                    self.assertEqual(january[1].name, 'St. Emerentiana')
+                    self.assertEqual(january[1].color, 'Red')
+            with self.subTest(lang=lang, feast='Mark'):
+                mark = calendar[dt.date(2026, 4, 25)][0]
+                self.assertEqual(mark.name, 'St. Mark')
+                self.assertEqual(mark.color, 'Red')
+                sunday = LiturgicalYear(2027, lang=lang)[dt.date(2027, 4, 25)]
+                self.assertEqual(sunday[0].name, 'Cantate Sunday')
+                self.assertEqual(sunday[0].color, 'White')
+                self.assertEqual(sunday[1].name, 'St. Mark')
+                self.assertEqual(sunday[1].color, 'Red')
+
+    def test_sunday_after_ascension_rank(self):
+        # Missale Romanum (1962), p. 347, and General Rubrics 11-12.
+        for lang in ('ja', 'en', 'fr'):
+            with self.subTest(lang=lang):
+                date = mf.Ascension.date(2027) + dt.timedelta(3)
+                self.assertEqual(date, dt.date(2027, 5, 9))
+                sunday = LiturgicalYear(2027, lang=lang)[date][0]
+                self.assertEqual(sunday.uid_identity, 'sunday:after-ascension')
+                self.assertEqual(sunday.rank, 2)
+                self.assertEqual(sunday.color, 'White')
+
     def test_st_george_commemoration_uses_martyr_red(self):
         summaries = {
             'en': 'St. George',

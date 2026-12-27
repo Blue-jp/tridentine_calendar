@@ -842,7 +842,7 @@ class LiturgicalYear:
                 'ordinal_sunday_after_full_name'].format(
                     ordinal='', event=event_name).replace('  ', ' ').strip()
         event = LiturgicalCalendarEvent(
-            date, name=name, rank=1, lang=self.lang,
+            date, name=name, rank=2, lang=self.lang,
             translator=self.translator,
             uid_identity='sunday:after-ascension')
         self.calendar[date].append(event)
