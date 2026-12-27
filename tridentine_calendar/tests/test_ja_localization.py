@@ -1924,8 +1924,23 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
 
         self.assertEqual(matched_occurrences, 58 * len(self.years))
 
+    def test_christmas_vigil_is_not_described_as_a_feast_or_feria(self):
+        # Rubricae generales 30(a) and 128(a). Include a Sunday occurrence.
+        title = '御降誕の祝日の前日（徹夜）'
+        for year in (2026, 2028):
+            date = dt.date(year, 12, 24)
+            calendar = LiturgicalCalendar(year + 1, lang='ja')
+            self.assertEqual(calendar[date][0].name, 'Christmas Eve')
+            self.assertEqual(calendar[date][0].rank, 1)
+            for html in (False, True):
+                with self.subTest(year=year, html=html):
+                    event = _events_by_date(calendar, html_formatting=html)[date][0]
+                    self.assertEqual(str(event['SUMMARY']).lstrip(), title)
+                    self.assertEqual(str(event['DESCRIPTION']).split('\n\n')[0],
+                                     title + 'は一級です。\n典礼色は紫です。')
+
     def test_override_data_is_unique_and_matches_local_sources(self):
-        self.assertEqual(len(self.override_rows), 85)
+        self.assertEqual(len(self.override_rows), 86)
         self.assertEqual(len(self.commemoration_rows), 58)
         self.assertEqual(len(self.proper_mass_rows), 16)
         self.assertEqual(len(self.append_rows), 3)
