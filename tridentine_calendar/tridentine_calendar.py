@@ -303,6 +303,7 @@ class LiturgicalCalendarEvent:
         self.description_lead = None
         self.description_color_override = None
         self.description_append = None
+        self.commemorates_lenten_ember_day = False
         self.special_commemoration = None
         self.special_commemoration_observed = True
         self.special_commemoration_top_rank_threshold = None
@@ -597,7 +598,19 @@ class LiturgicalCalendarEvent:
             self.rank and 1 < self.rank < 4,
         ]):
             feria = utils.feria_name(self.date, self.translator)
-            if (
+            if self.commemorates_lenten_ember_day:
+                if self.lang == 'ja':
+                    day = {calendar.WEDNESDAY: '水', calendar.FRIDAY: '金',
+                           calendar.SATURDAY: '土'}[self.date.weekday()]
+                    particle = 'も' if self.description_append else 'が'
+                    feria_commemoration = (
+                        f'今年は四旬節の四季斎{day}曜日{particle}記念されます。')
+                elif self.lang == 'fr':
+                    feria_commemoration = (
+                        ' On fait mémoire de la férie des Quatre-Temps de Carême.')
+                else:
+                    feria_commemoration = ' The Lenten Ember Day is commemorated.'
+            elif (
                 self.lang == 'ja'
                 and self.rank == 2
                 and self.name in ('Chair of St. Peter', mf.StMatthias.name)
@@ -625,7 +638,7 @@ class LiturgicalCalendarEvent:
             )
 
         if self.description_append:
-            if description and not feria_commemoration:
+            if description and (not feria_commemoration or self.lang != 'ja'):
                 description += '\n'
             description += self.description_append
         description += feria_commemoration
@@ -884,6 +897,18 @@ class LiturgicalYear:
             events = self.calendar[date]
             if not events:
                 continue
+            # Rubricae generales 24, 91 (16 vs. 18), 109(e). Only these
+            # universal Class II feasts outrank the Lenten Ember feria here.
+            if (
+                len(events) >= 2
+                and events[0].rank == events[1].rank == 2
+                and mf.LentenEmbertide.name in (events[0].name, events[1].name)
+                and any(e.name in ('Chair of St. Peter', mf.StMatthias.name)
+                        for e in events[:2])
+            ):
+                if events[0].name == mf.LentenEmbertide.name:
+                    events[0], events[1] = events[1], events[0]
+                events[0].commemorates_lenten_ember_day = True
             for event in events:
                 commemoration_threshold = (
                     event.commemoration_description_top_rank_threshold)
@@ -1269,7 +1294,20 @@ class LiturgicalYear:
 
                 if i > 0 and elem.liturgical_event and not elem.addition:
                     ics_name = '› ' + ics_name
-                    if elem.description_lead is None:
+                    if (
+                        events[0].commemorates_lenten_ember_day
+                        and elem.name == mf.LentenEmbertide.name
+                    ):
+                        if self.lang == 'ja':
+                            feast = events[0].full_name(with_titles=False)
+                            description = f'今年は{feast}のミサでこの四季斎日を記念します。'
+                        elif self.lang == 'fr':
+                            description = (
+                                'On fait mémoire de cette férie à la messe de la fête.')
+                        else:
+                            description = (
+                                'This Ember Day is commemorated at the festal Mass.')
+                    elif elem.description_lead is None:
                         outranking_feast = self.calendar[date][0]
                         feast_name = elem.full_name(capitalize=True)
                         outranking_feast_name = outranking_feast.full_name(
@@ -1323,6 +1361,9 @@ class LiturgicalYear:
                 if self.uid_map is not None:
                     uid = None
                     uid_names = [unprefixed_ics_name]
+                    if elem.commemorates_lenten_ember_day:
+                        # Older calendars listed the apostle after the Ember Day.
+                        uid_names.append('› ' + base_ics_name)
                     if base_ics_name != unprefixed_ics_name:
                         uid_names.append(base_ics_name)
                     if (

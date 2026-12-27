@@ -1782,3 +1782,66 @@ class TestLiturgicalCalendar(unittest.TestCase):
             '聖ボナヴェントゥラ (司教、証聖者、教会博士)の祝日についての詳細情報：',
             desc_ja_with_urls
         )
+
+
+class TestLentenEmberPrecedence(unittest.TestCase):
+
+    def test_universal_feasts_and_lenten_ember_days(self):
+        for lang in ('ja', 'en', 'fr'):
+            cal = LiturgicalCalendar([2029, 2040], lang=lang)
+            for date, name, color in (
+                (dt.date(2029, 2, 24), mf.StMatthias.name, 'Red'),
+                (dt.date(2040, 2, 22), 'Chair of St. Peter', 'White'),
+                (dt.date(2040, 2, 25), mf.StMatthias.name, 'Red'),
+            ):
+                with self.subTest(lang=lang, date=date):
+                    feast, feria = cal[date][:2]
+                    self.assertEqual((feast.name, feast.rank, feast.color),
+                                     (name, 2, color))
+                    self.assertEqual((feria.name, feria.rank, feria.color),
+                                     (mf.LentenEmbertide.name, 2, 'Violet'))
+                    text = feast.generate_description().split('\n\n')[0]
+                    self.assertIn({'ja': '四旬節の四季斎', 'en': 'Ember',
+                                   'fr': 'Quatre-Temps'}[lang], text)
+                    if lang == 'ja' and date.year == 2040 and date.day == 22:
+                        self.assertIn('聖パウロも同じミサで記念されます。'
+                                      '今年は四旬節の四季斎水曜日も記念されます。', text)
+            self.assertEqual(cal[dt.date(2029, 2, 21)][0].name,
+                             mf.LentenEmbertide.name)
+
+    def test_ember_ics_precedence_and_legacy_uids(self):
+        date = dt.date(2029, 2, 24)
+        for lang, feast, feria, marker in (
+            ('ja', '聖マティア', '四旬節の四季の斎日', '記念'),
+            ('en', 'St. Matthias', 'Lenten Embertide', 'commemorated'),
+            ('fr', 'St Matthias', 'Les Quatre-Temps de Carême', 'mémoire'),
+        ):
+            prefix = ' ' if lang == 'ja' else ''
+            previous = ical.Calendar()
+            for summary, uid in ((prefix + feria, 'feria@example.org'),
+                                 ('› ' + feast, 'apostle@example.org')):
+                event = ical.Event()
+                event.add('dtstart', date)
+                event.add('summary', summary)
+                event.add('uid', uid)
+                previous.add_component(event)
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, 'old.ics')
+                with open(path, 'wb') as stream:
+                    stream.write(previous.to_ical())
+                cal = LiturgicalCalendar(2029, lang=lang, reuse_uids_from=path)
+            for html in (True, False):
+                with self.subTest(lang=lang, html=html):
+                    out = ical.Calendar.from_ical(cal.to_ical(html_formatting=html))
+                    pair = [e for e in out.walk('VEVENT') if e['dtstart'].dt == date]
+                    self.assertEqual([str(e['summary']) for e in pair],
+                                     [prefix + feast, '› ' + feria])
+                    self.assertEqual([str(e['uid']) for e in pair],
+                                     ['apostle@example.org', 'feria@example.org'])
+                    bodies = [str(e['description']).split('\n\n')[0] for e in pair]
+                    for body in bodies:
+                        self.assertIn(marker, body)
+                    if lang == 'ja':
+                        self.assertEqual(bodies[0], '聖マティア (使徒)の祝日は二級の祝日です。'
+                                         '典礼色は赤です。今年は四旬節の四季斎土曜日が記念されます。')
+                        self.assertIn('聖マティアの祝日のミサで', bodies[1])
