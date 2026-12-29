@@ -522,7 +522,10 @@ class LiturgicalCalendarEvent:
         with_titles = ranking_feast
         if self.description_lead is not None:
             description += self.description_lead
-            if self.color and self.special_commemoration is None:
+            if (
+                self.color and self.special_commemoration is None
+                and self.special_commemoration_observed
+            ):
                 description += '\n'
                 description += (
                     self.description_color_override
@@ -897,6 +900,8 @@ class LiturgicalYear:
             events = self.calendar[date]
             if not events:
                 continue
+            if self.lang == 'ja' and (date.month, date.day) == (1, 5):
+                self._describe_ja_telesphorus(events)
             # Rubricae generales 24, 91 (16 vs. 18), 109(e). Only these
             # universal Class II feasts outrank the Lenten Ember feria here.
             if (
@@ -935,6 +940,31 @@ class LiturgicalYear:
                             events[0].name,
                             events[0].rank,
                         ))
+
+    def _describe_ja_telesphorus(self, events):
+        # Missale Romanum (1962), pp. 34, 36 and (47). Keep the saint's red
+        # distinct from the white of the seasonal or Saturday Mass.
+        saint = next((e for e in events if e.name == 'St. Telesphorus'), None)
+        if saint is None or saint.rank != 4:
+            return
+        if saint.date.weekday() == calendar.SUNDAY:
+            # The Holy Name retains the rights of the Sunday (RG 17, 111b).
+            if events[0].name == mf.HolyName.name:
+                title = self.translator.format_summary(events[0].name)
+                saint.special_commemoration_observed = False
+                saint.description_lead = (
+                    f'今年は{title}に当たるため、聖テレスフォロ教皇（殉教者）の記念はありません。')
+            return
+        if events[0] is not saint:
+            return
+        if saint.date.weekday() == calendar.SATURDAY:
+            day, mass = '聖母の土曜日', '聖母'
+        else:
+            day, mass = '降誕節の平日', '平日'
+        saint.description_lead = (
+            f'今日は{day}です。聖テレスフォロ教皇（殉教者）の記念があります。')
+        saint.description_color_override = (
+            f'{mass}のミサの典礼色は白です。聖テレスフォロのミサを捧げる場合は赤です。')
 
     def _load_extra_ja_feasts(self):
         extra_files = [

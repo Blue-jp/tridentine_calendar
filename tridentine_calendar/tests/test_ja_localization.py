@@ -1924,6 +1924,46 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
 
         self.assertEqual(matched_occurrences, 58 * len(self.years))
 
+    def test_telesphorus_mass_colors_on_weekdays_and_saturdays(self):
+        for year, day, mass in (
+            (2027, '降誕節の平日', '平日'),
+            (2030, '聖母の土曜日', '聖母'),
+            (2036, '聖母の土曜日', '聖母'),
+        ):
+            date = dt.date(year, 1, 5)
+            cal = LiturgicalCalendar(year, lang='ja')
+            saint, = cal[date]
+            self.assertEqual((saint.name, saint.rank, saint.color),
+                             ('St. Telesphorus', 4, 'Red'))
+            for html in (False, True):
+                with self.subTest(year=year, html=html):
+                    event, = _events_by_date(cal, html_formatting=html)[date]
+                    self.assertEqual(str(event['SUMMARY']), '聖テレスフォロ教皇')
+                    self.assertEqual(
+                        str(event['DESCRIPTION']).split('\n\n')[0],
+                        f'今日は{day}です。聖テレスフォロ教皇（殉教者）の記念があります。\n'
+                        f'{mass}のミサの典礼色は白です。聖テレスフォロのミサを捧げる場合は赤です。')
+
+    def test_telesphorus_is_not_commemorated_on_holy_name_sunday(self):
+        for year in (2025, 2031):
+            date = dt.date(year, 1, 5)
+            cal = LiturgicalCalendar(year, lang='ja')
+            primary, saint = cal[date]
+            self.assertEqual(primary.name, mf.HolyName.name)
+            self.assertEqual(saint.name, 'St. Telesphorus')
+            for html in (False, True):
+                with self.subTest(year=year, html=html):
+                    first, second = _events_by_date(cal, html_formatting=html)[date]
+                    self.assertEqual(str(first['SUMMARY']), ' イエズスの聖名の祝日')
+                    self.assertEqual(
+                        str(first['DESCRIPTION']).split('\n\n')[0],
+                        'イエズスの聖名の祝日は二級の祝日です。典礼色は白です。')
+                    self.assertEqual(str(second['SUMMARY']), '› 聖テレスフォロ教皇')
+                    self.assertEqual(
+                        str(second['DESCRIPTION']).split('\n\n')[0],
+                        '今年はイエズスの聖名の祝日に当たるため、'
+                        '聖テレスフォロ教皇（殉教者）の記念はありません。')
+
     def test_christmas_vigil_is_not_described_as_a_feast_or_feria(self):
         # Rubricae generales 30(a) and 128(a). Include a Sunday occurrence.
         title = '御降誕の祝日の前日（徹夜）'
