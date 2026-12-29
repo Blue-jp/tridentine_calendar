@@ -34,6 +34,14 @@ SEASON_DATA = json.loads(
 )
 
 
+# Universal Class II feasts that can coincide with an Ember feria.
+_EMBER_FOR_FEAST = {
+    'Chair of St. Peter': mf.LentenEmbertide.name,
+    mf.StMatthias.name: mf.LentenEmbertide.name,
+    'St. Matthew': mf.MichaelmasEmbertide.name,
+}
+
+
 def _decode_ja_csv_content(content):
     for encoding in ['utf-8-sig', 'shift_jis']:
         try:
@@ -303,7 +311,8 @@ class LiturgicalCalendarEvent:
         self.description_lead = None
         self.description_color_override = None
         self.description_append = None
-        self.commemorates_lenten_ember_day = False
+        self.omit_paired_apostle = False
+        self.commemorated_ember_day = None
         self.special_commemoration = None
         self.special_commemoration_observed = True
         self.special_commemoration_top_rank_threshold = None
@@ -569,6 +578,10 @@ class LiturgicalCalendarEvent:
                     name = 'Cette fête' if self.feast else 'Cette férie'
                 else:
                     name = 'This {}'.format('feast' if self.feast else 'feria')
+            elif self.name == mf.MichaelmasEmbertide.name:
+                name = ('Ce jour des Quatre-Temps de septembre'
+                        if self.lang == 'fr' else self.translator.format_summary(
+                            self.name))
             else:
                 name = self.full_name(capitalize=True, with_titles=with_titles)
                 with_titles = False
@@ -592,7 +605,17 @@ class LiturgicalCalendarEvent:
             with_titles = False
 
         feria_commemoration = ''
-        if all([
+        if ranking_feast and self.commemorated_ember_day == mf.MichaelmasEmbertide.name:
+            if self.lang == 'ja':
+                day = {calendar.WEDNESDAY: '水', calendar.FRIDAY: '金',
+                       calendar.SATURDAY: '土'}[self.date.weekday()]
+                feria_commemoration = f'今年は9月の四季斎{day}曜日が記念されます。'
+            elif self.lang == 'fr':
+                feria_commemoration = (
+                    ' On fait mémoire de la férie des Quatre-Temps de septembre.')
+            else:
+                feria_commemoration = ' The September Ember Day is commemorated.'
+        elif all([
             self.description_lead is None,
             ranking_feast,
             self.season.name in ['Lent', 'Passiontide'],
@@ -601,7 +624,7 @@ class LiturgicalCalendarEvent:
             self.rank and 1 < self.rank < 4,
         ]):
             feria = utils.feria_name(self.date, self.translator)
-            if self.commemorates_lenten_ember_day:
+            if self.commemorated_ember_day == mf.LentenEmbertide.name:
                 if self.lang == 'ja':
                     day = {calendar.WEDNESDAY: '水', calendar.FRIDAY: '金',
                            calendar.SATURDAY: '土'}[self.date.weekday()]
@@ -614,16 +637,25 @@ class LiturgicalCalendarEvent:
                 else:
                     feria_commemoration = ' The Lenten Ember Day is commemorated.'
             elif (
-                self.lang == 'ja'
-                and self.rank == 2
+                self.rank == 2
                 and self.name in ('Chair of St. Peter', mf.StMatthias.name)
                 and self.date.weekday() != calendar.SUNDAY
                 and self.date > mf.AshWednesday.date(self.date.year)
                 and self.date not in mf.LentenEmbertide.date(self.date.year)
             ):
                 # Missale Romanum (1962), pp. 477 and 480. Keep St. Paul first.
-                particle = 'も' if self.description_append else 'が'
-                feria_commemoration = f'今年は{feria}{particle}記念されます。'
+                if self.lang == 'ja':
+                    particle = 'も' if self.description_append else 'が'
+                    feria_commemoration = f'今年は{feria}{particle}記念されます。'
+                elif self.lang == 'fr':
+                    # The ordinal modifies « semaine », not « dimanche ».
+                    feria = feria.replace('premier semaine', 'première semaine')
+                    feria = feria.replace(
+                        'Mercredi des Cendres', 'mercredi des Cendres')
+                    feria = feria[0].lower() + feria[1:]
+                    feria_commemoration = f' À cette messe, on fait mémoire du {feria}.'
+                else:
+                    feria_commemoration = f' {feria} is commemorated at this Mass.'
             else:
                 if description.endswith('.'):
                     description += ' '
@@ -640,7 +672,7 @@ class LiturgicalCalendarEvent:
                 or self.translator.format_color(self.color)
             )
 
-        if self.description_append:
+        if self.description_append and not self.omit_paired_apostle:
             if description and (not feria_commemoration or self.lang != 'ja'):
                 description += '\n'
             description += self.description_append
@@ -902,19 +934,24 @@ class LiturgicalYear:
                 continue
             if self.lang == 'ja' and (date.month, date.day) == (1, 5):
                 self._describe_ja_telesphorus(events)
-            # Rubricae generales 24, 91 (16 vs. 18), 109(e). Only these
-            # universal Class II feasts outrank the Lenten Ember feria here.
-            if (
-                len(events) >= 2
-                and events[0].rank == events[1].rank == 2
-                and mf.LentenEmbertide.name in (events[0].name, events[1].name)
-                and any(e.name in ('Chair of St. Peter', mf.StMatthias.name)
-                        for e in events[:2])
-            ):
-                if events[0].name == mf.LentenEmbertide.name:
+            # RG 24, 91 (16 vs. 18), 109(d-e): the universal feast takes
+            # precedence, with a privileged commemoration of the Ember Day.
+            if len(events) >= 2 and events[0].rank == events[1].rank == 2:
+                if _EMBER_FOR_FEAST.get(events[1].name) == events[0].name:
                     events[0], events[1] = events[1], events[0]
-                events[0].commemorates_lenten_ember_day = True
+                if _EMBER_FOR_FEAST.get(events[0].name) == events[1].name:
+                    events[0].commemorated_ember_day = events[1].name
             for event in events:
+                # RG 110–111: the two apostles share one prayer only when
+                # the feast is celebrated or its commemoration is admitted.
+                if (event is not events[0] and event.description_append
+                        and event.name in ('Conversion of St. Paul',
+                                           'Chair of St. Peter', 'St. Paul')):
+                    event.omit_paired_apostle = (
+                        events[0].name == mf.AshWednesday.name
+                        or (date.weekday() == calendar.SUNDAY
+                            and (events[0].rank == 1 or event.rank == 3))
+                    )
                 commemoration_threshold = (
                     event.commemoration_description_top_rank_threshold)
                 if (
@@ -940,6 +977,40 @@ class LiturgicalYear:
                             events[0].name,
                             events[0].rank,
                         ))
+
+                if event.is_vigil and event.name == 'Vigil of St. Lawrence':
+                    self._describe_lawrence_vigil(event)
+                if (
+                    self.lang == 'ja' and event.rank == 4
+                    and event.description_lead == '記念'
+                    and event.special_commemoration is None
+                    and (events[0].rank == 1 or (
+                        events[0].rank == 2 and date.weekday() == calendar.SUNDAY))
+                ):
+                    # RG 109, 111(a-b). This is an ordinary commemoration,
+                    # not a Class II feast or a proper Mass for Japan.
+                    title = (
+                        '主日' if date.weekday() == calendar.SUNDAY
+                        else events[0].summary_override
+                        or self.translator.format_summary(events[0].name))
+                    name = event.summary_override or self.translator.format_summary(
+                        event.name)
+                    event.special_commemoration_observed = False
+                    event.description_lead = f'今年は{title}に当たるため、{name}の記念はありません。'
+
+    def _describe_lawrence_vigil(self, event):
+        # RG 32-33. On Saturday, the feast itself is reduced to a
+        # commemoration on the following Sunday. Keep the original UID
+        # and explain the omission and the Saturday office (RG 78).
+        day = {calendar.SATURDAY: 'saturday', calendar.SUNDAY: 'sunday'}.get(
+            event.date.weekday(), 'weekday')
+        if self.lang == 'fr':
+            event.description_full_name_override = self.translator.format_summary(
+                event.name)
+        event.description_lead = self.translator.format_lawrence_vigil(
+            day, event.rank)
+        if day != 'weekday':
+            event.special_commemoration_observed = False
 
     def _describe_ja_telesphorus(self, events):
         # Missale Romanum (1962), pp. 34, 36 and (47). Keep the saint's red
@@ -1325,8 +1396,8 @@ class LiturgicalYear:
                 if i > 0 and elem.liturgical_event and not elem.addition:
                     ics_name = '› ' + ics_name
                     if (
-                        events[0].commemorates_lenten_ember_day
-                        and elem.name == mf.LentenEmbertide.name
+                        events[0].commemorated_ember_day
+                        and elem.name == events[0].commemorated_ember_day
                     ):
                         if self.lang == 'ja':
                             feast = events[0].full_name(with_titles=False)
@@ -1391,7 +1462,7 @@ class LiturgicalYear:
                 if self.uid_map is not None:
                     uid = None
                     uid_names = [unprefixed_ics_name]
-                    if elem.commemorates_lenten_ember_day:
+                    if elem.commemorated_ember_day:
                         # Older calendars listed the apostle after the Ember Day.
                         uid_names.append('› ' + base_ics_name)
                     if base_ics_name != unprefixed_ics_name:

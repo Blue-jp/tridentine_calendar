@@ -662,15 +662,15 @@ class MajorRogation(MovableFeast):
     def date(year):
         """Calculate the date of the Major Rogation.
 
-        The Major Rogation is generally April 25, unless it falls on Easter, in which
-        case it is transferred to the following Tuesday.
+        If April 25 falls on Easter Sunday or Monday, the Major Rogation
+        moves to Easter Tuesday (Rubricae generales 80).
 
         """
         major_rogation = dt.date(year, 4, 25)
-        if major_rogation != Easter.date(year):
-            return major_rogation
-        else:
-            return major_rogation + dt.timedelta(2)
+        easter = Easter.date(year)
+        if major_rogation in (easter, easter + dt.timedelta(days=1)):
+            return easter + dt.timedelta(days=2)
+        return major_rogation
 
 
 class Ascension(MovableFeast):

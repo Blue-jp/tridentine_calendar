@@ -1883,6 +1883,14 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
             for row in self.commemoration_rows
         }), 58)
 
+        omitted = {
+            2025: {'19-Jan', '9-Feb', '14-Apr', '23-Apr', '25-May',
+                   '12-Jun', '19-Jun', '20-Jul', '9-Nov', '23-Nov'},
+            2026: {'10-May', '25-May', '26-May', '27-May', '31-May',
+                   '12-Jun', '12-Jul', '2-Aug', '9-Aug', '30-Aug'},
+            2027: {'19-May', '27-May', '18-Jul', '25-Jul', '8-Aug',
+                   '22-Aug', '29-Aug'},
+        }
         matched_occurrences = 0
         for year in self.years:
             for row in self.commemoration_rows:
@@ -1904,10 +1912,18 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     else:
                         self.assertTrue(summary.startswith('› '))
                     self.assertNotIn('記念', summary)
-                    self.assertTrue(description.startswith('記念\n'))
+                    suppressed = row['date'] in omitted[year]
+                    if suppressed:
+                        self.assertIn(
+                            _bare_summary(summary) + 'の記念はありません。',
+                            description,
+                        )
+                        self.assertNotIn('典礼色', description)
+                    else:
+                        self.assertTrue(description.startswith('記念\n'))
                     self.assertNotIn('第四級', description)
                     self.assertEqual(internal_event.rank, 4)
-                    if internal_event.color:
+                    if internal_event.color and not suppressed:
                         self.assertIn(
                             self.ja_calendar.translator.format_color(
                                 internal_event.color),
@@ -1918,11 +1934,30 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                         year, row, self.html_events)
                     html_description = str(
                         html_component.get('DESCRIPTION'))
-                    self.assertTrue(html_description.startswith('記念\n'))
+                    self.assertEqual(
+                        html_description.split('\n\n')[0],
+                        description.split('\n\n')[0],
+                    )
                     self.assertNotIn('第四級', html_description)
                     matched_occurrences += 1
 
         self.assertEqual(matched_occurrences, 58 * len(self.years))
+
+    def test_ordinary_commemorations_follow_the_day(self):
+        for date, name, expected in [
+            (dt.date(2027, 5, 27), '聖ヨハネ一世教皇',
+             '今年はキリストの聖体の祝日に当たるため、聖ヨハネ一世教皇の記念はありません。'),
+            (dt.date(2026, 8, 9), '聖ロマノ',
+             '今年は主日に当たるため、聖ロマノの記念はありません。'),
+            (dt.date(2027, 8, 9), '聖ロマノ', '記念\n典礼色は赤です。'),
+        ]:
+            for events in [self.plain_events, self.html_events]:
+                with self.subTest(date=date, html=events is self.html_events):
+                    self.assertEqual([
+                        str(event['DESCRIPTION']).split('\n\n')[0]
+                        for event in events[date]
+                        if _bare_summary(str(event['SUMMARY'])) == name
+                    ], [expected])
 
     def test_telesphorus_mass_colors_on_weekdays_and_saturdays(self):
         for year, day, mass in (
@@ -2301,7 +2336,7 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
 
     def test_html_output_uses_the_same_commemoration_lead(self):
         event = self._component_for(
-            2026,
+            2027,
             {
                 'date': '12-Jun',
                 'english_name': (
@@ -2384,7 +2419,8 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                 self.assertEqual(len(matches), 1)
                 self.assertEqual(
                     matches[0].description_lead,
-                    rows[0]['description_lead'],
+                    '今年は主日に当たるため、聖バルバラの記念はありません。'
+                    if year == 2033 else rows[0]['description_lead'],
                 )
                 self.assertEqual(
                     matches[0].description_color_override,
@@ -2618,7 +2654,9 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     )
                     self.assertEqual(_bare_summary(summary), case['summary'])
                     self.assertNotIn(case['append'], summary)
-                    self.assertEqual(description.count(case['append']), 1)
+                    omitted = year == 2026 and case['month'] in (1, 2)
+                    self.assertEqual(description.count(case['append']),
+                                     0 if omitted else 1)
                     self.assertNotIn('祝日の祝日', description)
                     self.assertEqual(principal[0].rank, case['rank'])
                     self.assertEqual(principal[0].color, case['color'])
@@ -2684,7 +2722,7 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     '聖マティア (使徒)の祝日は二級の祝日です。典礼色は赤です。',
                 )
 
-    def test_chair_of_st_peter_keeps_separate_append_in_other_years(self):
+    def test_chair_of_st_peter_respects_sunday_and_ash_wednesday(self):
         years = [2025, 2026, 2028, 2032, 2034]
         events = _events_by_date(LiturgicalCalendar(years, lang='ja'))
         for year in years:
@@ -2696,7 +2734,21 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     prefix + '使徒聖ペトロが教座を定めた祝日',
                 )
                 body = str(day[-1]['DESCRIPTION']).split('\n\n')[0]
-                self.assertTrue(body.endswith('\n聖パウロも同じミサで記念されます。'))
+                if prefix:
+                    self.assertNotIn('同じミサで記念', body)
+                else:
+                    self.assertTrue(body.endswith('\n聖パウロも同じミサで記念されます。'))
+
+    def test_japanese_apostle_append_when_st_paul_is_impeded(self):
+        cal = LiturgicalCalendar([2024, 2030, 2032], lang='ja')
+        for html in (True, False):
+            events = _events_by_date(cal, html_formatting=html)
+            for day in (dt.date(2024, 6, 30), dt.date(2030, 6, 30),
+                        dt.date(2032, 1, 25)):
+                with self.subTest(day=day, html=html):
+                    paul = events[day][1]
+                    self.assertTrue(str(paul['SUMMARY']).startswith('› 使徒聖パウロ'))
+                    self.assertNotIn('同じミサで記念', str(paul['DESCRIPTION']))
 
     def test_apostle_append_text_precedes_links_and_preserves_order(self):
         cases = [
@@ -2748,10 +2800,13 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
 
             with self.subTest(date=case['date']):
                 self.assertEqual(positions, sorted(positions))
-                self.assertLess(
-                    description.index(case['append']),
-                    description.index('日本語の解説'),
-                )
+                if case['date'].month in (1, 2):
+                    self.assertNotIn(case['append'], description)
+                else:
+                    self.assertLess(
+                        description.index(case['append']),
+                        description.index('日本語の解説'),
+                    )
                 for url in case['urls']:
                     self.assertEqual(description.count(url), 1)
                 self.assertIn('季節の解説（英語）', description)
@@ -2786,13 +2841,16 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
             self.assertEqual(len(matches), 1)
             description = str(matches[0].get('DESCRIPTION'))
             with self.subTest(date=date):
-                self.assertEqual(description.count(append), 1)
+                if date.month in (1, 2):
+                    self.assertNotIn(append, description)
+                else:
+                    self.assertEqual(description.count(append), 1)
+                    self.assertLess(
+                        description.index(append),
+                        description.index('日本語の解説'),
+                    )
                 self.assertIn(f'<a href=https://www.pauline.or.jp/'
                               f'calendariosanti/{url}>', description)
-                self.assertLess(
-                    description.index(append),
-                    description.index('日本語の解説'),
-                )
 
     def test_apostle_override_data_and_local_rows_are_consistent(self):
         self.assertEqual(
@@ -2991,6 +3049,7 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     ('St. Anastasia', 'christmas_second_mass'),
                     ('The Seven Sorrows', 'passiontide_friday'),
                     ('St. Barbara', None),
+                    ('Vigil of St. Lawrence', None),
                 }
                 self.assertTrue(all(
                     (event.name, event.special_commemoration)
@@ -2998,7 +3057,7 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     for event in shared_lead_events
                 ))
                 self.assertEqual(
-                    len(shared_lead_events), 3 * len(self.years))
+                    len(shared_lead_events), 4 * len(self.years))
                 self.assertEqual(len(appended_events), len(self.years))
                 self.assertTrue(all(
                     event.name == 'Chair of St. Peter'
@@ -3013,9 +3072,12 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                 ))
                 shared_day_names = {
                     'Friday after the First Sunday in Passiontide',
+                    'Vigil of St. Lawrence',
                     'Fifth Day within the Octave of Christmas',
                     'Sixth Day within the Octave of Christmas',
                     'Seventh Day within the Octave of Christmas',
+                    'Major Rogation',
+                    'Michaelmas Embertide',
                 }
                 self.assertTrue(all(
                     event.description_full_name_override is None

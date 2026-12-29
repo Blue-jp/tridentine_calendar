@@ -554,10 +554,13 @@ class TestLiturgicalCalendar(unittest.TestCase):
                     ):
                         self.assertEqual(len(components), 1)
                         description = str(components[0]['DESCRIPTION'])
-                        if lang == 'ja' or year in [2026, 2027]:
+                        if year in [2026, 2027]:
                             self.assertTrue(
                                 description.startswith(
                                     description_leads[lang]))
+                        elif lang == 'ja':
+                            self.assertIn('聖ジェオルジオの記念はありません。', description)
+                            self.assertNotIn('典礼色', description)
                         elif lang == 'en':
                             self.assertIn(
                                 'Commemoration of St. George', description)
@@ -586,7 +589,7 @@ class TestLiturgicalCalendar(unittest.TestCase):
             'ja': '聖パウロも同じミサで記念されます。',
         }
 
-        for year in [2025, 2026, 2027, 2028]:
+        for year in [2025, 2026, 2027, 2028, 2032, 2034, 2060]:
             date = dt.date(year, 2, 22)
             for lang in ['en', 'fr', 'ja']:
                 calendar = LiturgicalCalendar([year], lang=lang)
@@ -609,15 +612,17 @@ class TestLiturgicalCalendar(unittest.TestCase):
                         commemorations[lang],
                     )
                     self.assertEqual(len(components), 1)
-                    self.assertIn(
-                        commemorations[lang],
-                        str(components[0]['DESCRIPTION']),
+                    # 2060: the Chair may be commemorated on Sexagesima.
+                    expected = 0 if year in (2026, 2032, 2034) else 1
+                    self.assertEqual(
+                        str(components[0]['DESCRIPTION']).count(commemorations[lang]),
+                        expected,
                     )
                     self.assertNotIn(
                         'St. Paul',
                         [event.name for event in calendar[date]],
                     )
-                    if year == 2026:
+                    if year in (2026, 2032, 2034, 2060):
                         self.assertTrue(
                             str(components[0]['SUMMARY']).startswith('› '))
 
@@ -829,6 +834,46 @@ class TestLiturgicalCalendar(unittest.TestCase):
                         for url in urls:
                             self.assertEqual(description.count(url), 1)
 
+    def test_lawrence_vigil_and_its_two_omissions(self):
+        years = [2025, 2026, 2027, 2031]
+        for lang, rank, violet, omitted, saturday, romanus in [
+            ('ja', '三級', '紫', '省かれます', '聖母の土曜日', '聖ロマノ'),
+            ('en', 'Class III', 'violet', 'omitted', 'Our Lady', 'Romanus'),
+            ('fr', 'IIIe classe', 'violet', 'omise', 'Sainte Vierge', 'Romain'),
+        ]:
+            calendar = LiturgicalCalendar(years, lang=lang)
+            for html in [False, True]:
+                events = ical.Calendar.from_ical(calendar.to_ical(html))
+                for year in years:
+                    date = dt.date(year, 8, 9)
+                    index = 1 if year == 2026 else 0
+                    vigil = calendar[date][index]
+                    components = [
+                        e for e in events.walk('VEVENT')
+                        if e['DTSTART'].dt == date
+                    ]
+                    with self.subTest(lang=lang, html=html, date=date):
+                        self.assertEqual(vigil.name, 'Vigil of St. Lawrence')
+                        self.assertTrue(vigil.is_vigil)
+                        self.assertEqual((vigil.rank, vigil.color), (3, 'Violet'))
+                        self.assertEqual(
+                            len(components), index + (2 if lang == 'ja' else 1))
+                        lead = str(components[index]['DESCRIPTION']).split(
+                            '\n\n')[0]
+                        self.assertEqual(rank in lead, year == 2027)
+                        self.assertEqual(violet in lead, year == 2027)
+                        self.assertEqual(omitted in lead, year != 2027)
+                        self.assertEqual(saturday in lead, year in (2025, 2031))
+                        if lang == 'ja':
+                            saint = components[-1]
+                            self.assertEqual(str(saint['SUMMARY']), '› ' + romanus)
+                            self.assertEqual(
+                                'の記念はありません。' in str(saint['DESCRIPTION']),
+                                year == 2026,
+                            )
+                        else:
+                            self.assertEqual(romanus in lead, year != 2026)
+
     def test_st_barbara_keeps_reference_display_on_advent_sunday(self):
         date = dt.date(2033, 12, 4)
         summaries = {
@@ -837,8 +882,7 @@ class TestLiturgicalCalendar(unittest.TestCase):
             'ja': '聖バルバラ',
         }
         japanese_description = (
-            '記念\n'
-            '典礼色は赤です。'
+            '今年は主日に当たるため、聖バルバラの記念はありません。'
         )
         japanese_uncertainty = (
             '日本固有暦では同日に福者イエロニモ・デ・アンジェリス、'
@@ -879,10 +923,7 @@ class TestLiturgicalCalendar(unittest.TestCase):
                         self.assertTrue(
                             description.startswith(
                                 japanese_description + '\n\n'))
-                        self.assertEqual(
-                            description.splitlines()[:2],
-                            ['記念', '典礼色は赤です。'],
-                        )
+                        self.assertNotIn('典礼色', description)
                         self.assertNotIn(
                             '一般ローマ暦では記念です。', description)
                         self.assertNotIn(
@@ -1816,7 +1857,7 @@ class TestLiturgicalCalendar(unittest.TestCase):
         )
 
 
-class TestLentenEmberPrecedence(unittest.TestCase):
+class TestEmberPrecedence(unittest.TestCase):
 
     def test_universal_feasts_and_lenten_ember_days(self):
         for lang in ('ja', 'en', 'fr'):
@@ -1841,13 +1882,47 @@ class TestLentenEmberPrecedence(unittest.TestCase):
             self.assertEqual(cal[dt.date(2029, 2, 21)][0].name,
                              mf.LentenEmbertide.name)
 
+    def test_september_ember_days_and_st_matthew(self):
+        for lang in ('ja', 'en', 'fr'):
+            cal = LiturgicalCalendar(list(range(2024, 2035)), lang=lang)
+            for year in range(2024, 2035):
+                for date in mf.MichaelmasEmbertide.date(year):
+                    events = cal[date]
+                    with self.subTest(lang=lang, date=date):
+                        feria = events[1 if date.day == 21 else 0]
+                        self.assertEqual((feria.name, feria.rank, feria.color),
+                                         (mf.MichaelmasEmbertide.name, 2, 'Violet'))
+                        if lang == 'fr':
+                            self.assertIn("sur les Quatre-Temps de Septembre",
+                                          feria.generate_description())
+                        if date.day == 21:
+                            self.assertEqual(events[0].name, 'St. Matthew')
+                            self.assertEqual(events[0].color, 'Red')
+                            body = events[0].generate_description().split('\n\n')[0]
+                            self.assertIn({'ja': '9月の四季斎', 'en': 'September',
+                                           'fr': 'septembre'}[lang], body)
+                        elif lang == 'ja':
+                            self.assertEqual(feria.generate_description().split(
+                                '\n\n')[0], '9月の四季の斎日は二級の平日です。典礼色は紫です。')
+            for year in (2025, 2031):
+                self.assertEqual(cal[dt.date(year, 9, 21)][1].name, 'St. Matthew')
+
     def test_ember_ics_precedence_and_legacy_uids(self):
-        date = dt.date(2029, 2, 24)
-        for lang, feast, feria, marker in (
+        self._check_ember_uids(dt.date(2029, 2, 24), (
             ('ja', '聖マティア', '四旬節の四季の斎日', '記念'),
             ('en', 'St. Matthias', 'Lenten Embertide', 'commemorated'),
             ('fr', 'St Matthias', 'Les Quatre-Temps de Carême', 'mémoire'),
-        ):
+        ))
+
+    def test_september_ember_ics_precedence_and_legacy_uids(self):
+        self._check_ember_uids(dt.date(2024, 9, 21), (
+            ('ja', '聖マタイ（聖マテオ）', '9月の四季の斎日', '記念'),
+            ('en', 'St. Matthew', 'Michaelmas Embertide', 'commemorated'),
+            ('fr', 'St Matthieu', 'Les Quatre-Temps de Septembre', 'mémoire'),
+        ))
+
+    def _check_ember_uids(self, date, cases):
+        for lang, feast, feria, marker in cases:
             prefix = ' ' if lang == 'ja' else ''
             previous = ical.Calendar()
             for summary, uid in ((prefix + feria, 'feria@example.org'),
@@ -1861,7 +1936,7 @@ class TestLentenEmberPrecedence(unittest.TestCase):
                 path = os.path.join(tmp, 'old.ics')
                 with open(path, 'wb') as stream:
                     stream.write(previous.to_ical())
-                cal = LiturgicalCalendar(2029, lang=lang, reuse_uids_from=path)
+                cal = LiturgicalCalendar(date.year, lang=lang, reuse_uids_from=path)
             for html in (True, False):
                 with self.subTest(lang=lang, html=html):
                     out = ical.Calendar.from_ical(cal.to_ical(html_formatting=html))
@@ -1873,7 +1948,10 @@ class TestLentenEmberPrecedence(unittest.TestCase):
                     bodies = [str(e['description']).split('\n\n')[0] for e in pair]
                     for body in bodies:
                         self.assertIn(marker, body)
-                    if lang == 'ja':
+                    if lang == 'ja' and date.month == 9:
+                        self.assertIn('今年は9月の四季斎土曜日が記念されます。', bodies[0])
+                        self.assertIn('聖マタイ（聖マテオ）の祝日のミサで', bodies[1])
+                    elif lang == 'ja':
                         self.assertEqual(bodies[0], '聖マティア (使徒)の祝日は二級の祝日です。'
                                          '典礼色は赤です。今年は四旬節の四季斎土曜日が記念されます。')
                         self.assertIn('聖マティアの祝日のミサで', bodies[1])
