@@ -1837,6 +1837,8 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
         if row.get('match_type') == 'movable_name':
             if row['english_name'] == 'Cantate Sunday':
                 return mf.CantateSunday.date(year)
+            if row['english_name'] == 'Thursday in Pentecost Week':
+                return mf.ThursdayInPentecostWeek.date(year)
             day = 26 if calendar.isleap(year) else 25
             return dt.date(year, 2, day)
         return self._date_for(year, row.get('date') or row['dates_en'])
@@ -2015,7 +2017,7 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                                      title + 'は一級です。\n典礼色は紫です。')
 
     def test_override_data_is_unique_and_matches_local_sources(self):
-        self.assertEqual(len(self.override_rows), 86)
+        self.assertEqual(len(self.override_rows), 87)
         self.assertEqual(len(self.commemoration_rows), 58)
         self.assertEqual(len(self.proper_mass_rows), 16)
         self.assertEqual(len(self.append_rows), 3)
@@ -2079,6 +2081,12 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                     '',
                     'Cantate Sunday',
                     '御復活後第五の主日（Cantate Sunday）',
+                ),
+                (
+                    'movable_name',
+                    '',
+                    'Thursday in Pentecost Week',
+                    '聖霊降臨後の水曜日',
                 ),
             ],
         )
@@ -2176,6 +2184,40 @@ class TestJapaneseDescriptionOverrides(unittest.TestCase):
                             ' 御復活後第四の主日（Cantate Sunday）',
                         )
                         self.assertEqual(str(sunday['UID']), uid)
+
+    def test_pentecost_thursday_title_references_and_uid(self):
+        previous_calendar = IcsCalendar()
+        previous_calendar.add('prodid', '-//Pentecost Thursday test//JA')
+        previous_calendar.add('version', '2.0')
+        dates = [dt.date(2025, 6, 12), dt.date(2027, 5, 20)]
+        for date, prefix in zip(dates, ['', ' ']):
+            self.assertEqual(mf.ThursdayInPentecostWeek.date(date.year), date)
+            old = IcsEvent()
+            old.add('summary', prefix + '聖霊降臨後の水曜日')
+            old.add('dtstart', date)
+            old.add('uid', f'old-thursday-{date.year}@example.test')
+            previous_calendar.add_component(old)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            source = Path(tmp_dir) / 'previous.ics'
+            source.write_bytes(previous_calendar.to_ical())
+            updated = LiturgicalCalendar(
+                [2025, 2027], reuse_uids_from=source, lang='ja')
+            for html in (False, True):
+                events = _events_by_date(updated, html_formatting=html)
+                for date in dates:
+                    with self.subTest(html=html, date=date):
+                        thursday = events[date][0]
+                        self.assertEqual(str(thursday['SUMMARY']), ' 聖霊降臨後の木曜日')
+                        self.assertEqual(str(thursday['UID']),
+                                         f'old-thursday-{date.year}@example.test')
+                        self.assertEqual(str(thursday['DESCRIPTION']).split(
+                            '\n\n')[0], '聖霊降臨後の木曜日は一級です。\n典礼色は赤です。')
+                        for other in events[date][1:]:
+                            self.assertNotIn('聖霊降臨後の水曜日',
+                                             str(other['DESCRIPTION']))
+                self.assertIn('聖霊降臨後の木曜日に当たるため',
+                              str(events[dates[0]][-1]['DESCRIPTION']))
 
     def test_all_16_proper_mass_overrides_apply_in_each_year(self):
         matched_occurrences = 0
