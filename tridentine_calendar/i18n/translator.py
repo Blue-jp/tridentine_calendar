@@ -30,6 +30,14 @@ class Translator:
             'class_feria': '{name} is a Class {rank} {type}.',
             'liturgical_day_classes': {
                 'day_within_octave': '{name} is Class {rank}.',
+                'major_rogation': (
+                    'The Litany of the Saints is prayed at the procession or '
+                    'at the special prayers that take its place. The Mass of '
+                    'Rogations is a Class {rank} votive Mass, normally offered '
+                    'afterwards. Violet is used for the procession and this '
+                    'Mass. If the votive Mass is impeded, the Mass of the day '
+                    'takes its place. At the Mass of the day, the Major Rogation '
+                    'has a privileged commemoration.'),
             },
             'liturgical_color': 'The liturgical color is {color}.',
             'outranking': '{feast} is outranked by {outranking_feast}.',
@@ -38,6 +46,18 @@ class Translator:
             'holy_day': '{name} is a Holy Day of Obligation.',
             'no_special_liturgy': '{name} has no special liturgy.',
             'today_is_commemoration': 'Today is a commemoration.',
+            'lawrence_vigil': {
+                'weekday': (
+                    'The Vigil of St. Lawrence is Class {rank}, with a '
+                    'commemoration of St. Romanus.'),
+                'saturday': (
+                    'The feast of St. Lawrence falls on Sunday this year, '
+                    'so its vigil is omitted. The Saturday Mass of Our Lady '
+                    'is celebrated in white, with a commemoration of St. Romanus.'),
+                'sunday': (
+                    'The Vigil of St. Lawrence is omitted this year because '
+                    'it falls on a Sunday.'),
+            },
             'same_mass_commemoration': (
                 '{name} is also commemorated in the same Mass.'),
             'special_commemorations': {
@@ -88,6 +108,12 @@ class Translator:
             'class_feria': '{name}は{rank}の{type}です。',
             'liturgical_day_classes': {
                 'day_within_octave': '{name}は{rank}です。',
+                'major_rogation': (
+                    '大祈願祭では、行列またはそれに代わる特別な祈りの中で、'
+                    '諸聖人の連祷を唱えます。通常、その後に祈願のミサ'
+                    '（{rank}の随意ミサ）を捧げます。行列と祈願のミサの典礼色は紫です。'
+                    '祈願のミサが許されないときは、当日のミサを捧げます。'
+                    '当日のミサでは、大祈願祭を特権的記念として扱います。'),
             },
             'liturgical_color': '典礼色は{color}です。',
             'outranking': (
@@ -97,6 +123,13 @@ class Translator:
             'holy_day': '{name}は守るべき祝日です。',
             'no_special_liturgy': '{name}には特別な典礼はありません。',
             'today_is_commemoration': '今日は記念日です。',
+            'lawrence_vigil': {
+                'weekday': '聖ラウレンツィオの徹夜は{rank}です。',
+                'saturday': (
+                    '今年は聖ラウレンツィオの祝日が主日と重なるため、徹夜は省かれます。'
+                    '今日は聖母の土曜日です。聖母のミサの典礼色は白です。'),
+                'sunday': '今年は主日に当たるため、聖ラウレンツィオの徹夜は省かれます。',
+            },
             'same_mass_commemoration': '{name}も同じミサで記念されます。',
             'special_commemorations': {
                 'christmas_second_mass': (
@@ -143,6 +176,14 @@ class Translator:
             'class_feria': '{name} est une {type} de {rank}.',
             'liturgical_day_classes': {
                 'day_within_octave': 'Le {name_lower} est de {rank}.',
+                'major_rogation': (
+                    'On récite les litanies des saints au cours de la procession '
+                    'ou des prières spéciales qui la remplacent. On célèbre '
+                    'ensuite, en règle générale, la messe des Rogations, '
+                    'messe votive de {rank}. Le violet est la couleur de la '
+                    'procession et de cette messe. Si la messe votive est '
+                    'empêchée, la messe du jour la remplace. À la messe du jour, '
+                    'la mémoire des Litanies majeures est privilégiée.'),
             },
             'liturgical_color': 'La couleur liturgique est le {color}.',
             'outranking': '{feast} est omise.',
@@ -150,6 +191,18 @@ class Translator:
             'holy_day': '{name} est un jour d\'obligation.',
             'no_special_liturgy': '{name} n\'a pas de liturgie spéciale.',
             'today_is_commemoration': 'Aujourd\'hui, c\'est une commémoraison.',
+            'lawrence_vigil': {
+                'weekday': (
+                    'La vigile de saint Laurent est de {rank}. '
+                    'On fait mémoire de saint Romain.'),
+                'saturday': (
+                    'La fête de saint Laurent tombe un dimanche cette année. '
+                    'Sa vigile est donc omise. On célèbre la messe de la '
+                    'Sainte Vierge le samedi (blanc), avec mémoire de saint Romain.'),
+                'sunday': (
+                    'La vigile de saint Laurent est omise cette année, '
+                    'car elle tombe un dimanche.'),
+            },
             'same_mass_commemoration': (
                 '{name} est également commémoré au cours de la même messe.'),
             'special_commemorations': {
@@ -550,6 +603,10 @@ class Translator:
         if self._is_plural(name):
             template = template.replace(' n\'a pas ', ' n\'ont pas ')
         return template.format(name=name)
+
+    def format_lawrence_vigil(self, day, rank):
+        return self.templates['lawrence_vigil'][day].format(
+            rank=self._format_rank(rank))
 
     def format_commemoration(self):
         return self.templates['today_is_commemoration']

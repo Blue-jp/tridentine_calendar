@@ -377,7 +377,9 @@
     ]
   }, 
   "Major Rogation": {
-    "color": "White",
+    "color": "Violet",
+    "liturgical_day_kind": "major_rogation",
+    "description_uses_summary": true,
     "class": 2,
     "liturgical_event": true,
     "addition": true,
@@ -576,9 +578,10 @@
     ]
   },
   "Michaelmas Embertide": {
+    "description_uses_summary": true,
     "color": "Violet",
     "liturgical_event": true,
-    "class": 1,
+    "class": 2,
     "feast": false,
     "urls": [
       "https://fisheaters.com/customstimeafterpentecost8.html"

@@ -726,7 +726,7 @@
   "January 23": [
     {
       "name": "St. Raymond of Pe\u00f1afort",
-      "color": "Red",
+      "color": "White",
       "titles": [
         "Confessor"
       ],
@@ -1587,6 +1587,7 @@
     {
       "obligation": false,
       "name": "St. Mark",
+      "color": "Red",
       "urls": [
         "https://en.wikipedia.org/wiki/Feast_of_Saint_Mark",
         "https://en.wikipedia.org/wiki/Mark_the_Evangelist",
@@ -3347,7 +3348,7 @@
         "http://www.newadvent.org/cathen/09089a.htm"
       ],
       "obligation": false,
-      "class": 4,
+      "class": 3,
       "liturgical_event": true
     }
   ],

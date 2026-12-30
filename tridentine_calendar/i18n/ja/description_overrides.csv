@@ -83,3 +83,6 @@ exact_date_and_name,31-Dec,Pope Sylvester I,記念,,,Christmas octave commemorat
 exact_date_and_name,29-Dec,Fifth Day within the Octave of Christmas,,,主の御降誕の八日間内第五日,Preserve UID after Japanese summary update
 exact_date_and_name,30-Dec,Sixth Day within the Octave of Christmas,,,主の御降誕の八日間内第六日,Preserve UID after Japanese summary update
 exact_date_and_name,31-Dec,Seventh Day within the Octave of Christmas,,,主の御降誕の八日間内第七日,Preserve UID after Japanese summary update
+movable_name,,Cantate Sunday,,,御復活後第五の主日（Cantate Sunday）,Preserve UID after correcting the Japanese Sunday number,,,
+exact_date_and_name,24-Dec,Christmas Eve,御降誕の祝日の前日（徹夜）は一級です。,,,Describe the Class I vigil without calling it a feast or a feria,,,
+movable_name,,Thursday in Pentecost Week,聖霊降臨後の木曜日は一級です。,,聖霊降臨後の水曜日,Keep published UIDs after the Japanese weekday correction,,,
